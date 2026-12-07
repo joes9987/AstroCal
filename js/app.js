@@ -2,8 +2,8 @@ import { LA_BREA_COORDS } from './config.js';
 import {
     allEvents,
     selectedCategories,
-    userLocation,
     filterCheckboxes,
+    setUserLocation,
     initDOMElements,
     syncWindowAllEvents
 } from './state.js';
@@ -42,7 +42,7 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
     return false;
 };
 
-console.log('AstroCalTT app.js loaded - v7.0');
+console.log('AstroCalTT app.js loaded - v7.3');
 
 function bootstrap() {
     registerFilters();
@@ -59,9 +59,9 @@ function bootstrap() {
     const savedLocation = localStorage.getItem('userLocation');
     if (savedLocation) {
         try {
-            userLocation = JSON.parse(savedLocation);
-            window.userLocation = userLocation;
-            updateLocationStatus(userLocation);
+            const restored = JSON.parse(savedLocation);
+            setUserLocation(restored);
+            updateLocationStatus(restored);
         } catch (e) {
             console.error('Error parsing saved location:', e);
             updateLocationStatus(LA_BREA_COORDS);

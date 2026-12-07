@@ -1,12 +1,12 @@
 import { allEvents } from './state.js';
-import { calculateMoonPhase, getMoonPhaseName } from './utils.js';
+import { calculateMoonPhase, getMoonPhaseName, formatClockTime } from './utils.js';
 import { getCurrentLocation } from './location.js';
 import { getObservingConditions } from './observing-score.js';
 
 function formatTime(isoOrDate) {
     if (!isoOrDate) return '—';
     const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return formatClockTime(d);
 }
 
 function findBestPlanetTonight() {

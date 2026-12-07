@@ -1,4 +1,4 @@
-import { DEFAULT_CATEGORIES } from './config.js';
+import { DEFAULT_CATEGORIES, DEFAULT_TIME_ZONE } from './config.js';
 
 export let allEvents = [];
 export let filteredEvents = [];
@@ -6,6 +6,32 @@ export let selectedCategories = new Set(DEFAULT_CATEGORIES);
 
 export let userLocation = null;
 export let locationPermissionRequested = false;
+
+let displayTimeZone = DEFAULT_TIME_ZONE;
+
+export function getDisplayTimeZone() {
+    return displayTimeZone || DEFAULT_TIME_ZONE;
+}
+
+export function setDisplayTimeZone(timeZone) {
+    displayTimeZone = timeZone || DEFAULT_TIME_ZONE;
+}
+
+export function setUserLocation(location) {
+    userLocation = location;
+    if (typeof window !== 'undefined') {
+        window.userLocation = location;
+    }
+    if (location?.timeZone) {
+        displayTimeZone = location.timeZone;
+    } else if (!location) {
+        displayTimeZone = DEFAULT_TIME_ZONE;
+    }
+}
+
+export function setLocationPermissionRequested(value) {
+    locationPermissionRequested = value;
+}
 
 export let eventsContainer;
 export let searchInput;

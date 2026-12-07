@@ -2,6 +2,9 @@
 /config.js
 api-info-DO-NOT-DELETE.txt
 
+# Historical agent transcript; contained a rotated NASA API key
+cursor_create_astronomy_events_web_app.md
+
 # Stellarium Web Engine build files
 stellarium-build/
 emsdk/

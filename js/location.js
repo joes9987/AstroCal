@@ -1,14 +1,40 @@
 import { LA_BREA_COORDS } from './config.js';
 import {
-    allEvents,
     userLocation,
     locationPermissionRequested,
     locationButton,
     locationStatus,
     clearLocationButton,
+    setUserLocation,
+    setLocationPermissionRequested,
+    setDisplayTimeZone,
     triggerApplyFilters
 } from './state.js';
 import { loadISSPasses } from './iss.js';
+
+async function refreshLocationDependentEvents() {
+    const { loadAstronomyData } = await import('./astronomy.js');
+    const { renderTonightStrip } = await import('./tonight-strip.js');
+    await loadAstronomyData(true);
+    await loadISSPasses();
+    triggerApplyFilters();
+    await renderTonightStrip();
+}
+
+export function rememberLocationTimeZone(timeZone) {
+    if (!timeZone) return;
+    setDisplayTimeZone(timeZone);
+    if (!userLocation || userLocation.name !== 'Your Location') return;
+    if (userLocation.timeZone === timeZone) return;
+
+    const updated = { ...userLocation, timeZone };
+    setUserLocation(updated);
+    try {
+        localStorage.setItem('userLocation', JSON.stringify(updated));
+    } catch (e) {
+        console.error('Error saving location timezone:', e);
+    }
+}
 
 export function getCurrentLocation() {
     return userLocation || LA_BREA_COORDS;
@@ -51,42 +77,51 @@ export function requestUserLocation() {
         return;
     }
 
-    locationPermissionRequested = true;
+    setLocationPermissionRequested(true);
     locationButton.disabled = true;
     locationButton.textContent = '📍 Requesting...';
 
     navigator.geolocation.getCurrentPosition(
-        (position) => {
-            userLocation = {
+        async (position) => {
+            const nextLocation = {
                 lat: position.coords.latitude,
                 lon: position.coords.longitude,
                 accuracy: position.coords.accuracy,
                 name: 'Your Location'
             };
+            setUserLocation(nextLocation);
 
-            localStorage.setItem('userLocation', JSON.stringify(userLocation));
-            window.userLocation = userLocation;
+            try {
+                localStorage.setItem('userLocation', JSON.stringify(nextLocation));
+            } catch (e) {
+                console.error('Error saving location:', e);
+            }
 
-            updateLocationStatus(userLocation);
-
-            loadISSPasses().then(() => {
-                triggerApplyFilters();
-            });
+            updateLocationStatus(nextLocation);
 
             if (typeof updateGIBSMapLocation === 'function') {
                 updateGIBSMapLocation();
             }
             if (typeof updateSkyMapLocation === 'function') {
-                updateSkyMapLocation(userLocation.lat, userLocation.lon);
+                updateSkyMapLocation(nextLocation.lat, nextLocation.lon);
             } else if (typeof window.setSkyMapLocation === 'function') {
-                window.setSkyMapLocation(userLocation.lat, userLocation.lon);
+                window.setSkyMapLocation(nextLocation.lat, nextLocation.lon);
             }
 
-            locationButton.textContent = '✅ Location Set';
-            locationButton.style.opacity = '0.7';
+            if (locationButton) {
+                locationButton.textContent = '✅ Location Set';
+                locationButton.style.opacity = '0.7';
+            }
+
+            try {
+                await refreshLocationDependentEvents();
+            } catch (e) {
+                console.error('Error refreshing events for new location:', e);
+                triggerApplyFilters();
+            }
         },
         (error) => {
-            locationPermissionRequested = false;
+            setLocationPermissionRequested(false);
             locationButton.disabled = false;
             locationButton.textContent = '📍 Use My Location';
 
@@ -118,19 +153,23 @@ export function requestUserLocation() {
 }
 
 export function clearSavedLocation() {
-    userLocation = null;
-    window.userLocation = null;
-    localStorage.removeItem('userLocation');
+    setUserLocation(null);
+    try {
+        localStorage.removeItem('userLocation');
+    } catch (e) {
+        console.error('Error clearing saved location:', e);
+    }
     updateLocationStatus(LA_BREA_COORDS);
 
     if (locationButton) {
-        locationPermissionRequested = false;
+        setLocationPermissionRequested(false);
         locationButton.disabled = false;
         locationButton.textContent = '📍 Use My Location';
         locationButton.style.opacity = '1';
     }
 
-    loadISSPasses().then(() => {
+    refreshLocationDependentEvents().catch((e) => {
+        console.error('Error refreshing events after clearing location:', e);
         triggerApplyFilters();
     });
 }

@@ -6,6 +6,9 @@ export const LA_BREA_COORDS = {
     name: 'La Brea, Trinidad & Tobago'
 };
 
+/** Civil timezone for the default observing site (Trinidad & Tobago, AST, UTC−4). */
+export const DEFAULT_TIME_ZONE = 'America/Port_of_Spain';
+
 export const CACHE_KEYS = {
     apod: 'nasa_apod',
     donki: 'nasa_donki',
