@@ -1,5 +1,5 @@
 import { LA_BREA_COORDS } from './config.js';
-import { allEvents, userLocation, syncWindowAllEvents } from './state.js';
+import { allEvents, userLocation, syncWindowAllEvents, getDisplayTimeZone } from './state.js';
 
 const EARTH_RADIUS_KM = 6371;
 
@@ -113,7 +113,12 @@ export async function loadISSPasses() {
                 location: locationName,
                 visibility: {
                     direction,
-                    peak: risetime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }),
+                    peak: risetime.toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        timeZoneName: 'short',
+                        timeZone: getDisplayTimeZone()
+                    }),
                     elevation: elevationText,
                     azimuth: `${look.azimuth.toFixed(0)}°`,
                     duration: durationText

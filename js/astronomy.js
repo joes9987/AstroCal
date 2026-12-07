@@ -1,24 +1,38 @@
-import { CACHE_KEYS } from './config.js';
-import { allEvents, triggerApplyFilters, syncWindowAllEvents } from './state.js';
-import { getCurrentLocation } from './location.js';
-import { calculateMoonPhase, getMoonPhaseName } from './utils.js';
+import { CACHE_KEYS, DEFAULT_TIME_ZONE } from './config.js';
+import { allEvents, triggerApplyFilters, syncWindowAllEvents, userLocation } from './state.js';
+import { getCurrentLocation, rememberLocationTimeZone } from './location.js';
+import { calculateMoonPhase, getMoonPhaseName, civilDateInZone, formatClockTime, wallTimeToUtcIso } from './utils.js';
 import { getCachedData, isCacheValid, setCachedData } from './nasa-api.js';
 
-export async function loadAstronomyEvents(lat, lon, forceRefresh = false) {
-    const cacheKey = CACHE_KEYS.astronomy;
-    const maxAge = 6 * 60 * 60 * 1000;
+function astronomyCacheKey(lat, lon) {
+    return `${CACHE_KEYS.astronomy}:${lat.toFixed(2)}:${lon.toFixed(2)}`;
+}
 
-    if (!forceRefresh && isCacheValid(cacheKey, maxAge)) {
-        const cached = getCachedData(cacheKey);
-        if (cached && cached.length > 0) {
+function readAstronomyCache(cacheKey, maxAge, allowStale = false) {
+    if (!allowStale && !isCacheValid(cacheKey, maxAge)) return null;
+    const cached = getCachedData(cacheKey);
+    if (!cached || !Array.isArray(cached.events) || cached.events.length === 0 || !cached.timeZone) {
+        return null;
+    }
+    return cached;
+}
+
+export async function loadAstronomyEvents(lat, lon, forceRefresh = false) {
+    const maxAge = 6 * 60 * 60 * 1000;
+    const cacheKey = astronomyCacheKey(lat, lon);
+    if (!forceRefresh) {
+        const cached = readAstronomyCache(cacheKey, maxAge);
+        if (cached) {
             console.log('Using cached Open-Meteo Astronomy data');
-            return cached;
+            rememberLocationTimeZone(cached.timeZone);
+            return cached.events;
         }
     }
 
     try {
-        const date = new Date().toISOString().split('T')[0];
-        const timezone = 'America/Port_of_Spain';
+        const date = civilDateInZone(userLocation?.timeZone || DEFAULT_TIME_ZONE);
+        // auto follows the coordinates. Default La Brea resolves to America/Port_of_Spain.
+        const timezone = 'auto';
 
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
             `&daily=sunrise,sunset` +
@@ -43,6 +57,9 @@ export async function loadAstronomyEvents(lat, lon, forceRefresh = false) {
 
         const daily = data.daily;
         const events = [];
+        const timeZone = data.timezone || DEFAULT_TIME_ZONE;
+        const utcOffsetSeconds = Number.isFinite(data.utc_offset_seconds) ? data.utc_offset_seconds : 0;
+        rememberLocationTimeZone(timeZone);
 
         const moonPhase = calculateMoonPhase(new Date(date));
         const moonPhaseName = getMoonPhaseName(moonPhase);
@@ -65,21 +82,24 @@ export async function loadAstronomyEvents(lat, lon, forceRefresh = false) {
             if (daily[field] && daily[field].length > 0 && daily[field][0] !== null) {
                 const fieldValue = daily[field][0];
                 const fieldTitle = field.charAt(0).toUpperCase() + field.slice(1).replace('_', ' ');
+                const datetime = wallTimeToUtcIso(fieldValue, utcOffsetSeconds);
+                const clock = formatClockTime(new Date(datetime), timeZone);
 
                 events.push({
                     id: `astronomy-${field}-${date}`,
                     title: fieldTitle,
                     category: 'astronomy',
-                    datetime: fieldValue || `${date}T00:00:00Z`,
-                    description: `${fieldTitle} time for your location: ${fieldValue || 'N/A'}`,
+                    datetime,
+                    description: `${fieldTitle} time for your location: ${clock}`,
                     location: `Lat: ${lat.toFixed(2)}°, Lon: ${lon.toFixed(2)}°`,
-                    source: 'Open-Meteo Astronomy'
+                    source: 'Open-Meteo Astronomy',
+                    timeZone
                 });
             }
         });
 
         if (events.length > 0) {
-            setCachedData(cacheKey, events);
+            setCachedData(cacheKey, { events, timeZone });
         }
 
         console.log(`Loaded ${events.length} events from Open-Meteo Astronomy API`);
@@ -87,9 +107,10 @@ export async function loadAstronomyEvents(lat, lon, forceRefresh = false) {
     } catch (error) {
         console.error('Error loading Open-Meteo Astronomy events:', error);
 
-        const cached = getCachedData(cacheKey);
-        if (cached && cached.length > 0) {
-            return cached;
+        const cached = readAstronomyCache(cacheKey, maxAge, true);
+        if (cached) {
+            rememberLocationTimeZone(cached.timeZone);
+            return cached.events;
         }
 
         return [];
@@ -107,14 +128,12 @@ export async function loadAstronomyData(forceRefresh = false) {
         const astronomyEvents = await loadAstronomyEvents(lat, lon, forceRefresh);
 
         if (astronomyEvents && astronomyEvents.length > 0) {
-            const beforeCount = allEvents.length;
-            allEvents.push(...astronomyEvents);
+            const kept = allEvents.filter(e => e.category !== 'astronomy');
+            allEvents.length = 0;
+            allEvents.push(...kept, ...astronomyEvents);
             allEvents.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
             syncWindowAllEvents();
-
-            if (beforeCount > 0) {
-                triggerApplyFilters();
-            }
+            triggerApplyFilters();
         } else {
             console.warn('No astronomy events loaded from Open-Meteo.');
         }

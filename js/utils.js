@@ -1,3 +1,5 @@
+import { getDisplayTimeZone } from './state.js';
+
 export function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
@@ -16,18 +18,85 @@ export function debounce(func, wait) {
     };
 }
 
-export function formatDateTime(date) {
-    const options = {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
+function dateTimeOptions(timeZone, withWeekday) {
+    return {
+        weekday: withWeekday ? 'long' : undefined,
+        year: withWeekday ? 'numeric' : undefined,
+        month: withWeekday ? 'long' : undefined,
+        day: withWeekday ? 'numeric' : undefined,
         hour: '2-digit',
         minute: '2-digit',
-        timeZoneName: 'short'
+        timeZoneName: 'short',
+        timeZone
     };
+}
 
-    return date.toLocaleDateString('en-US', options);
+function formatInZone(date, timeZone, withWeekday) {
+    const zone = timeZone || getDisplayTimeZone();
+    const options = dateTimeOptions(zone, withWeekday);
+    try {
+        return withWeekday
+            ? date.toLocaleDateString('en-US', options)
+            : date.toLocaleTimeString('en-US', options);
+    } catch (e) {
+        delete options.timeZone;
+        return withWeekday
+            ? date.toLocaleDateString('en-US', options)
+            : date.toLocaleTimeString('en-US', options);
+    }
+}
+
+/**
+ * Open-Meteo returns sunrise/sunset as wall-clock times in the requested timezone
+ * (no offset). Convert using utcOffsetSeconds so the instant does not depend on
+ * the browser timezone.
+ */
+export function wallTimeToUtcIso(localValue, utcOffsetSeconds = 0) {
+    if (!localValue) return localValue;
+    if (/Z$|[+-]\d{2}:\d{2}$/.test(localValue)) {
+        return new Date(localValue).toISOString();
+    }
+
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(localValue);
+    if (!match) return localValue;
+
+    const [, year, month, day, hour, minute, second] = match;
+    const utcMs = Date.UTC(
+        Number(year),
+        Number(month) - 1,
+        Number(day),
+        Number(hour),
+        Number(minute),
+        Number(second || 0)
+    ) - (utcOffsetSeconds * 1000);
+
+    return new Date(utcMs).toISOString();
+}
+
+export function civilDateInZone(timeZone, date = new Date()) {
+    const zone = timeZone || getDisplayTimeZone();
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: zone,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(date);
+    } catch (e) {
+        return new Intl.DateTimeFormat('en-CA', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(date);
+    }
+}
+
+export function formatDateTime(date, timeZone = getDisplayTimeZone()) {
+    return formatInZone(date, timeZone, true);
+}
+
+export function formatClockTime(date, timeZone = getDisplayTimeZone()) {
+    return formatInZone(date, timeZone, false);
 }
 
 export function getTimeUntilEvent(eventDate) {
